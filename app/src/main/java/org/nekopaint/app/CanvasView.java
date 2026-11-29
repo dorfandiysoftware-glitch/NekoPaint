@@ -795,6 +795,40 @@ public class CanvasView extends View {
         void onTap(int x, int y);
     }
 
+    private volatile boolean bucketBusy;
+
+    /** True while a bucket fill is still being worked out on the drawing thread. */
+    public boolean isBucketBusy() {
+        return bucketBusy;
+    }
+
+    /** Runs a bucket fill on the drawing thread so the screen never freezes; taps meanwhile are ignored. */
+    public void bucketFillAsync(final int x, final int y, final int rgb, final int tolerance,
+            final int grow, final boolean allLayers, final Runnable done) {
+        if (bucketBusy || job != null || editor == null) {
+            return;
+        }
+        bucketBusy = true;
+        final int layer = activeLayer;
+        final Editor ed = editor;
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    ok = ed.bucketFill(layer, x, y, rgb, tolerance, grow, allLayers);
+                } catch (RuntimeException ex) {
+                    ok = false;
+                } finally {
+                    bucketBusy = false;
+                }
+                if (ok) {
+                    post(done);
+                }
+            }
+        });
+    }
+
     private TapListener tapper;
     private boolean tapPending;
 

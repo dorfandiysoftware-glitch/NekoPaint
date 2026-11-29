@@ -407,10 +407,10 @@ final class EditorUi {
             Toast.makeText(act, R.string.layer_locked, Toast.LENGTH_SHORT).show();
             return;
         }
-        if (canvas.getEditor().bucketFill(index, x, y, color, bucketTol, bucketGrow, bucketAll)) {
+        canvas.bucketFillAsync(x, y, color, bucketTol, bucketGrow, bucketAll, () -> {
             canvas.layerPixelsEdited();
             layersEdited();
-        }
+        });
     }
 
     private void bucketOptions() {

@@ -430,14 +430,18 @@ public final class Editor {
             return false;
         }
         int[] ref = allLayers ? document.flatten(0) : l.copyPixels();
-        byte[] mask = FloodFill.region(ref, w, h, x, y, Math.max(0, Math.min(255, tolerance)));
+        FloodFill.Region region = FloodFill.fill(ref, w, h, x, y, Math.max(0, Math.min(255, tolerance)));
         if (grow > 0) {
-            mask = FloodFill.grow(mask, w, h, grow);
+            FloodFill.grow(region, w, h, grow);
         }
+        byte[] mask = region.mask;
+        Rect area = new Rect(region.minX, region.minY, region.maxX + 1, region.maxY + 1);
         int[] after = l.copyPixels();
         int paint = l.isSelection() ? 0xFF000000 : 0xFF000000 | (rgb & 0xFFFFFF);
         boolean lock = l.isAlphaLock();
-        for (int i = 0; i < after.length; i++) {
+        for (int yy = area.top; yy < area.bottom; yy++) {
+            for (int xx = area.left; xx < area.right; xx++) {
+            int i = yy * w + xx;
             if (mask[i] == 0) {
                 continue;
             }
@@ -450,9 +454,10 @@ public final class Editor {
             } else {
                 after[i] = paint;
             }
+            }
         }
         int before = historySize();
-        replacePixels(index, after, KIND_STROKE);
+        replacePixels(index, after, KIND_STROKE, area);
         return historySize() != before;
     }
 
@@ -497,6 +502,10 @@ public final class Editor {
 
     /** Replaces all pixels of a layer, recording the changed tiles so the edit can be undone. */
     private void replacePixels(int index, int[] after, String kind) {
+        replacePixels(index, after, kind, null);
+    }
+
+    private void replacePixels(int index, int[] after, String kind, Rect area) {
         requireNoStroke();
         Layer layer = document.getLayer(index);
         int w = layer.getWidth();
@@ -508,8 +517,12 @@ public final class Editor {
         int[][] now = new int[keys.length][];
         int count = 0;
         Rect bounds = Rect.EMPTY;
-        for (int ty = 0; ty < down; ty++) {
-            for (int tx = 0; tx < across; tx++) {
+        int tx0 = area == null ? 0 : area.left / TILE;
+        int tx1 = area == null ? across - 1 : (area.right - 1) / TILE;
+        int ty0 = area == null ? 0 : area.top / TILE;
+        int ty1 = area == null ? down - 1 : (area.bottom - 1) / TILE;
+        for (int ty = ty0; ty <= ty1; ty++) {
+            for (int tx = tx0; tx <= tx1; tx++) {
                 int key = ty * across + tx;
                 Rect r = tileRect(key, across, w, h);
                 int[] old = layer.copyRect(r);

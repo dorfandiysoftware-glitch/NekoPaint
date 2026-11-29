@@ -29,12 +29,28 @@ public class FloodFillTest {
 
     @Test
     public void growAddsAPixelRing() {
-        byte[] m = new byte[9];
-        m[4] = 1;
-        byte[] g = FloodFill.grow(m, 3, 3, 1);
+        int[] px = new int[9];
+        for (int i = 0; i < 9; i++) {
+            px[i] = i == 4 ? 0xFF000000 : 0xFFFFFFFF;
+        }
+        FloodFill.Region r = FloodFill.fill(px, 3, 3, 1, 1, 0);
+        FloodFill.grow(r, 3, 3, 1);
+        byte[] g = r.mask;
+        assertEquals(0, r.minX - 0 == 0 ? 0 : 1);
         assertEquals(1, g[1]);
         assertEquals(1, g[3]);
         assertEquals(0, g[0]);
+    }
+
+    @Test
+    public void bigEmptyCanvasIsFast() {
+        int w = 4000, h = 4000;
+        int[] px = new int[w * h];
+        long t = System.nanoTime();
+        FloodFill.Region r = FloodFill.fill(px, w, h, 10, 10, 0);
+        long ms = (System.nanoTime() - t) / 1000000;
+        assertEquals(w * h, r.count);
+        assertTrue("took " + ms + " ms", ms < 3000);
     }
 
     @Test
