@@ -790,6 +790,35 @@ public class CanvasView extends View {
 
     private PickListener picker;
 
+    /** Receives a tap on the picture, in picture pixels (for the bucket tool). */
+    public interface TapListener {
+        void onTap(int x, int y);
+    }
+
+    private TapListener tapper;
+    private boolean tapPending;
+
+    /** @param l the listener to turn taps into actions instead of strokes, or null for painting */
+    public void setTapper(TapListener l) {
+        tapper = l;
+        tapPending = false;
+    }
+
+    private void fireTap(MotionEvent e) {
+        if (document == null || tapper == null) {
+            return;
+        }
+        matrix.invert(inverse);
+        point[0] = e.getX(0);
+        point[1] = e.getY(0);
+        inverse.mapPoints(point);
+        int x = (int) Math.floor(point[0]);
+        int y = (int) Math.floor(point[1]);
+        if (x >= 0 && y >= 0 && x < document.getWidth() && y < document.getHeight()) {
+            tapper.onTap(x, y);
+        }
+    }
+
     /** @param l the listener to turn the eyedropper on, or null to go back to painting */
     public void setPicker(PickListener l) {
         picker = l;
@@ -897,6 +926,10 @@ public class CanvasView extends View {
                     pickAt(e);
                     return true;
                 }
+                if (tapper != null) {
+                    tapPending = true;
+                    return true;
+                }
                 if (optPalm && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
                     // Stylus only: a finger just moves the picture.
                     gesturing = true;
@@ -912,6 +945,7 @@ public class CanvasView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
+                tapPending = false;
                 removeCallbacks(quickPickRun);
                 cancelStroke();
                 gesturing = true;
@@ -927,6 +961,7 @@ public class CanvasView extends View {
                 }
                 if (Math.abs(e.getX(0) - tapX) > slop() * 1.6f || Math.abs(e.getY(0) - tapY) > slop() * 1.6f) {
                     removeCallbacks(quickPickRun);
+                    tapPending = false;
                     if (gesturing) {
                         tapMoved = true;
                     }
@@ -943,6 +978,8 @@ public class CanvasView extends View {
                     }
                 } else if (picker != null) {
                     pickAt(e);
+                } else if (tapper != null) {
+                    // waiting for the finger to lift
                 } else {
                     addPoints(e);
                 }
@@ -960,7 +997,12 @@ public class CanvasView extends View {
                     invalidate();
                     return true;
                 }
-                if (!gesturing && picker == null) {
+                if (tapper != null && !gesturing) {
+                    if (tapPending) {
+                        fireTap(e);
+                    }
+                    tapPending = false;
+                } else if (!gesturing && picker == null) {
                     addPoints(e);
                     endStroke();
                 } else if (gesturing && !tapMoved && !fingerPan

@@ -294,4 +294,7 @@
     <string name="transform_phase_y">Phase Y</string>
     <string name="crash_title">Crash report</string>
     <string name="crash_copy">Copy</string>
+    <string name="bucket_tolerance">Tolerance</string>
+    <string name="bucket_grow">Grow edge</string>
+    <string name="bucket_all_layers">All layers (reference)</string>
 </resources>

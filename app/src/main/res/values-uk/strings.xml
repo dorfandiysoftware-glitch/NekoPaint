@@ -293,4 +293,7 @@
     <string name="transform_phase_y">Фаза Y</string>
     <string name="crash_title">Звіт про збій</string>
     <string name="crash_copy">Копіювати</string>
+    <string name="bucket_tolerance">Допуск</string>
+    <string name="bucket_grow">Розширення краю</string>
+    <string name="bucket_all_layers">Усі шари (за зразок)</string>
 </resources>

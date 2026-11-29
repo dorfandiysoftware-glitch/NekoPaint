@@ -411,6 +411,55 @@ public final class Editor {
         replacePixels(index, px, KIND_STROKE);
     }
 
+    /**
+     * Bucket fill: paints the connected area around a point. Can be undone.
+     *
+     * @param rgb colour 0xRRGGBB (ignored on a selection layer, which is filled with "selected")
+     * @param tolerance 0..255
+     * @param grow extra pixels added around the area, so soft line edges leave no halo
+     * @param allLayers look at the whole picture instead of only this layer
+     * @return false if nothing was filled
+     */
+    public boolean bucketFill(int index, int x, int y, int rgb, int tolerance, int grow,
+            boolean allLayers) {
+        requireNoStroke();
+        Layer l = document.getLayer(index);
+        int w = l.getWidth();
+        int h = l.getHeight();
+        if (x < 0 || y < 0 || x >= w || y >= h) {
+            return false;
+        }
+        int[] ref = allLayers ? document.flatten(0) : l.copyPixels();
+        byte[] mask = FloodFill.region(ref, w, h, x, y, Math.max(0, Math.min(255, tolerance)));
+        if (grow > 0) {
+            mask = FloodFill.grow(mask, w, h, grow);
+        }
+        int[] after = l.copyPixels();
+        int paint = l.isSelection() ? 0xFF000000 : 0xFF000000 | (rgb & 0xFFFFFF);
+        boolean lock = l.isAlphaLock();
+        for (int i = 0; i < after.length; i++) {
+            if (mask[i] == 0) {
+                continue;
+            }
+            if (lock) {
+                int a = after[i] >>> 24;
+                if (a == 0) {
+                    continue;
+                }
+                after[i] = PixelOps.premultiply((a << 24) | (paint & 0xFFFFFF));
+            } else {
+                after[i] = paint;
+            }
+        }
+        int before = historySize();
+        replacePixels(index, after, KIND_STROKE);
+        return historySize() != before;
+    }
+
+    private int historySize() {
+        return undoStack.size();
+    }
+
     /** Selection layer: selects everything. Can be undone. */
     public void selectAll(int index) {
         Layer l = document.getLayer(index);

@@ -48,6 +48,10 @@ final class EditorUi {
     private static final int TOOL_BRUSH = 0;
     private static final int TOOL_ERASER = 1;
     private static final int TOOL_PICKER = 2;
+    private static final int TOOL_BUCKET = 3;
+    private int bucketTol = 24;
+    private int bucketGrow = 1;
+    private boolean bucketAll;
 
     private final MainActivity act;
     private final CanvasView canvas;
@@ -393,8 +397,56 @@ final class EditorUi {
         buttonRow.setBackgroundColor(on ? Color.TRANSPARENT : barBg);
     }
 
+    private void bucketAt(int x, int y) {
+        if (!canvas.isIdle()) {
+            return;
+        }
+        int index = canvas.getActiveLayer();
+        Layer layer = canvas.getDocument().getLayer(index);
+        if (layer.isLocked()) {
+            Toast.makeText(act, R.string.layer_locked, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (canvas.getEditor().bucketFill(index, x, y, color, bucketTol, bucketGrow, bucketAll)) {
+            canvas.layerPixelsEdited();
+            layersEdited();
+        }
+    }
+
+    private void bucketOptions() {
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        final TextView tolLabel = label(act.getString(R.string.bucket_tolerance) + ": " + bucketTol, 14, fg);
+        box.addView(tolLabel);
+        Slider tol = slider(0, 128, bucketTol);
+        tol.addOnChangeListener((sl, v, user) -> {
+            bucketTol = (int) v;
+            tolLabel.setText(act.getString(R.string.bucket_tolerance) + ": " + bucketTol);
+        });
+        box.addView(tol);
+        final TextView growLabel = label(act.getString(R.string.bucket_grow) + ": " + bucketGrow, 14, fg);
+        box.addView(growLabel);
+        Slider grow = slider(0, 8, bucketGrow);
+        grow.setStepSize(1);
+        grow.addOnChangeListener((sl, v, user) -> {
+            bucketGrow = (int) v;
+            growLabel.setText(act.getString(R.string.bucket_grow) + ": " + bucketGrow);
+        });
+        box.addView(grow);
+        android.widget.CheckBox all = new android.widget.CheckBox(act);
+        all.setText(R.string.bucket_all_layers);
+        all.setTextColor(fg);
+        all.setChecked(bucketAll);
+        all.setOnCheckedChangeListener((b, on) -> bucketAll = on);
+        box.addView(all);
+        new android.app.AlertDialog.Builder(act).setTitle(R.string.tool_bucket).setView(box)
+                .setPositiveButton(android.R.string.ok, null).show();
+    }
+
     private void setTool(int t) {
         tool = t;
+        canvas.setTapper(t == TOOL_BUCKET ? (x, y) -> bucketAt(x, y) : null);
         canvas.setEraser(t == TOOL_ERASER);
         refreshSwatch();
         canvas.setPicker(t == TOOL_PICKER ? rgb -> {
@@ -407,7 +459,8 @@ final class EditorUi {
         swapButton.setContentDescription(act.getString(tool == TOOL_ERASER ? R.string.brush
                 : R.string.eraser));
         toolButton.setImageResource(tool == TOOL_ERASER ? R.drawable.ic_eraser
-                : tool == TOOL_PICKER ? R.drawable.ic_picker : R.drawable.ic_brush);
+                : tool == TOOL_PICKER ? R.drawable.ic_picker
+                : tool == TOOL_BUCKET ? R.drawable.ic_tool_bucket : R.drawable.ic_brush);
     }
 
     void setColor(int rgb, boolean fromPanel) {
@@ -1219,7 +1272,7 @@ final class EditorUi {
             {R.drawable.ic_tool_smudge, R.string.tool_smudge, -1},
             {R.drawable.ic_tool_blur, R.string.tool_blur, -1},
             {R.drawable.ic_tool_special, R.string.tool_special, -1},
-            {R.drawable.ic_tool_bucket, R.string.tool_bucket, -1},
+            {R.drawable.ic_tool_bucket, R.string.tool_bucket, TOOL_BUCKET},
             {R.drawable.ic_tool_vector, R.string.tool_vector, -1},
             {R.drawable.ic_tool_text, R.string.tool_text, -1},
             {R.drawable.ic_tool_frame, R.string.tool_frame, -1},
@@ -1250,8 +1303,12 @@ final class EditorUi {
                         Toast.LENGTH_SHORT).show());
             } else {
                 cell.setOnClickListener(v -> {
+                    boolean again = id == TOOL_BUCKET && tool == TOOL_BUCKET;
                     setTool(id);
                     dismissPanel();
+                    if (again) {
+                        bucketOptions();
+                    }
                 });
             }
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
